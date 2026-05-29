@@ -4,7 +4,7 @@ import { LogoutEnum } from "../../common/enums/token.enum";
 import { redisService, TokenService, type RedisService } from "../../common/service";
 import { ACCESS_TOKEN_EXPIRES_IN, REFRESH_TOKEN_EXPIRES_IN } from "../../config/config";
 import { BadRequestException } from "../../common/exceptions";
-
+import { UserModel } from "../../DB/models/user.model";
 class UserService {
     private readonly redis: RedisService
     private readonly tokenService: TokenService
@@ -16,6 +16,23 @@ class UserService {
   async profile(user: HydratedDocument<IUser>): Promise<any> {
     return user.toJSON();
   }
+
+  async softDelete(user: HydratedDocument<IUser>) {
+  await UserModel.updateOne(
+    { _id: user._id },
+    {
+      deletedAt: new Date(),
+    },
+  );
+
+  return null;
+}
+
+async hardDelete(user: HydratedDocument<IUser>) {
+await UserModel.deleteOne({ _id: user._id, force: true });
+
+  return null;
+}
 
  async logout({ flag }: { flag: LogoutEnum }, user: HydratedDocument<IUser>, { jti, iat, sub }: { jti: string; iat: number; sub: string }): Promise<number> {
     let status = 200

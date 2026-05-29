@@ -89,6 +89,21 @@ const doc = this.model.findOne(filter, projection);
     return await doc.exec();
   }
 
+  async find({
+    filter,
+    projection,
+    options,
+  }: {
+    filter: QueryFilter<TRawDoc>;
+    projection: ProjectionType<TRawDoc> | null | undefined;
+    options: QueryOptions<TRawDoc> | null | undefined;
+  }): Promise<HydratedDocument<TRawDoc>[]> {
+const doc = this.model.find(filter, projection);
+    if (options?.populate) doc.populate(options.populate as PopulateOptions[]);
+    if (options?.lean) doc.lean(options.lean);
+    return await doc.exec();
+  }
+
 
     async findById({
     _id,
@@ -134,7 +149,7 @@ const doc = this.model.findById(_id, projection);
   update: UpdateQuery<TRawDoc> 
 options?: QueryOptions<TRawDoc> | & ReturnsNewDoc
 }): Promise<HydratedDocument<TRawDoc> | null> {
-  return this.model.findOneAndUpdate(filter, update, options);
+  return this.model.findOneAndUpdate(filter, {...update, $inc: { __v: 1 } }, options);
 }
 
 // UPDATE
@@ -147,7 +162,7 @@ async updateOne({
   update: UpdateQuery<TRawDoc> | UpdateWithAggregationPipeline;
 options?: mongo.UpdateOptions;
 }): Promise<UpdateResult> {
-  return this.model.updateOne(filter, update, options);
+  return this.model.updateOne(filter,  {...update, $inc: { __v: 1 } }, options);
 }
 
 async updateMany({
@@ -159,7 +174,7 @@ async updateMany({
   update: UpdateQuery<TRawDoc> | UpdateWithAggregationPipeline;
 options?: mongo.UpdateOptions;
 }): Promise<UpdateResult> {
-  return this.model.updateMany(filter, update, options);
+  return this.model.updateMany(filter,  {...update, $inc: { __v: 1 } }, options);
 }
 
   async findByIdAndUpdate({
@@ -171,7 +186,7 @@ options?: mongo.UpdateOptions;
   update: UpdateQuery<TRawDoc> 
 options?: QueryOptions<TRawDoc> | & ReturnsNewDoc
 }): Promise<HydratedDocument<TRawDoc> | null> {
-  return this.model.findOneAndUpdate(_id, update, options);
+  return this.model.findOneAndUpdate(_id,  {...update, $inc: { __v: 1 } }, options);
 }
 //DELETE
 async deleteOne({

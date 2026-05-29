@@ -15,6 +15,32 @@ import { tokenTypeEnum } from "../../common/enums/token.enum";
         return successResponse({ res, data })
     })
 
+    router.patch(
+  "/soft-delete",
+  authentication(),
+  async (req, res, next) => {
+    await UserService.softDelete(req.user);
+
+    return successResponse({
+      res,
+      message: "Account soft deleted successfully",
+    });
+  },
+);
+
+router.delete(
+  "/hard-delete",
+  authentication(),
+  async (req, res, next) => {
+    await UserService.hardDelete(req.user);
+
+    return successResponse({
+      res,
+      message: "Account hard deleted successfully",
+    });
+  },
+);
+
 router.post("/logout", authentication(), async(req, res, next)=>{
     const status = await UserService.logout(req.body, req.user, req.decoded as { jti: string; iat: number; sub: string })
     return successResponse({res, status})

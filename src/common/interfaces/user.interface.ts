@@ -8,7 +8,7 @@ export interface IUser {
   phone: string;
   password: string;
   profilePicture?: string;
-  profileCoverPicrute?: string[];
+  profileCoverPicture?: string[];
 
   gender: GenderEnum;
   role: RoleEnum;
@@ -20,4 +20,11 @@ export interface IUser {
 
   createdAt?: Date;
   updatedAt?: Date;
+  deletedAt?: Date;
+
+  restoredAt?: Date;
+
+  extra: {
+    name: string;
+  };
 }

@@ -141,10 +141,10 @@ export class AuthenticationService {
         email,
         firstName,
         lastName,
-
-        password: await generateHash({
-          plaintext: password,
-        }),
+        password,
+        // password: await generateHash({
+        //   plaintext: password,
+        // }),
 
         phone: phone ? await generateEncryption(phone) : undefined,
       },
@@ -164,20 +164,20 @@ export class AuthenticationService {
   }
 
   public async confirmEmail({ email, otp }: ConfirmEmailDto) {
-    console.log(
-      "GET KEY:",
-      this.redis.otpKey({
-        email,
-        subject: EmailEnum.CONFIRM_EMAIL,
-      }),
-    );
+    // console.log(
+    //   "GET KEY:",
+    //   this.redis.otpKey({
+    //     email,
+    //     subject: EmailEnum.CONFIRM_EMAIL,
+    //   }),
+    // );
     const hashOtp = await this.redis.get(
       this.redis.otpKey({
         email,
         subject: EmailEnum.CONFIRM_EMAIL,
       }),
     );
-    console.log({ hashOtp });
+    // console.log({ hashOtp });
 
     if (!hashOtp) {
       throw new NotFoundException("Otp Not found");
@@ -223,7 +223,7 @@ export class AuthenticationService {
       projection: undefined,
       options: undefined,
     });
-    console.log({ account });
+    // console.log({ account });
 
     if (!account) {
       throw new NotFoundException("Fail to find matchinisBlockedTTL g account");
@@ -256,18 +256,32 @@ export class AuthenticationService {
       options: undefined,
     });
 
-    if (!user) {
-      throw new NotFoundException("Invalid Login credentials");
-    }
+    // console.log("USER:", user);
 
-    if (
-      !(await compareHash({
-        plaintext: password,
-        cipherText: user.password,
-      }))
-    ) {
+    if (!user) {
       throw new NotFoundException("Invalid login credentials");
     }
+
+  //   console.log("PASSWORD FROM REQUEST:", password);
+  // console.log("HASH FROM DB:", user.password);
+
+    const isMatch = await compareHash({
+      plaintext: password,
+      cipherText: user.password,
+    });
+
+
+  // console.log("IS MATCH:", isMatch);
+    // console.log({
+    //   enteredPassword: password,
+    //   storedHash: user.password,
+    //   isMatch,
+    // });
+
+    if (!isMatch) {
+      throw new NotFoundException("Invalid login credentials");
+    }
+
     return await this.tokenService.createLoginCredentials(user, issuer);
   }
 

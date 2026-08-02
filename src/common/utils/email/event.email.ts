@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'; 
-export const emailEvent = new EventEmitter({});
+export const emailEvent = new EventEmitter();
 
 emailEvent.on("sendEmail", async(fn) => {
     try {

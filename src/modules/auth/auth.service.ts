@@ -28,16 +28,21 @@ import { TokenService, RedisService, redisService } from "../../common/service";
 import type { ILoginResponse } from "./auth.entity";
 import { OAuth2Client, type TokenPayload } from "google-auth-library";
 import { CLIENT_ID } from "../../config/config";
+import {
+  notificationService,
+  type NotificationService,
+} from "../../common/service/notification.service";
 
 export class AuthenticationService {
   private readonly userRepository: UserRepository;
   private readonly redis: RedisService;
   private readonly tokenService: TokenService;
-
+  private readonly notification: NotificationService;
   constructor() {
     this.userRepository = new UserRepository();
     this.tokenService = new TokenService();
     this.redis = redisService;
+    this.notification = notificationService;
   }
 
   /* =========================
@@ -87,10 +92,6 @@ export class AuthenticationService {
     }
 
     const code = createNumberOtp();
-    console.log("SET KEY:", this.redis.otpKey({ email, subject }));
-    console.log("🔥 SET EMAIL:", email);
-    console.log("🔥 SET SUBJECT:", subject);
-    console.log("🔥 SET KEY:", this.redis.otpKey({ email, subject }));
 
     await this.redis.set({
       key: this.redis.otpKey({ email, subject }),
@@ -177,7 +178,7 @@ export class AuthenticationService {
         subject: EmailEnum.CONFIRM_EMAIL,
       }),
     );
-    // console.log({ hashOtp });
+    //
 
     if (!hashOtp) {
       throw new NotFoundException("Otp Not found");
@@ -223,7 +224,7 @@ export class AuthenticationService {
       projection: undefined,
       options: undefined,
     });
-    // console.log({ account });
+    //
 
     if (!account) {
       throw new NotFoundException("Fail to find matchinisBlockedTTL g account");
@@ -244,7 +245,7 @@ export class AuthenticationService {
     inputs: LoginDto,
     issuer: string,
   ): Promise<ILoginResponse> {
-    const { email, password } = inputs;
+    const { email, password, FCM } = inputs;
 
     const user = await this.userRepository.findOne({
       filter: {
@@ -256,30 +257,27 @@ export class AuthenticationService {
       options: undefined,
     });
 
-    // console.log("USER:", user);
-
     if (!user) {
       throw new NotFoundException("Invalid login credentials");
     }
-
-  //   console.log("PASSWORD FROM REQUEST:", password);
-  // console.log("HASH FROM DB:", user.password);
 
     const isMatch = await compareHash({
       plaintext: password,
       cipherText: user.password,
     });
 
-
-  // console.log("IS MATCH:", isMatch);
-    // console.log({
-    //   enteredPassword: password,
-    //   storedHash: user.password,
-    //   isMatch,
-    // });
-
     if (!isMatch) {
       throw new NotFoundException("Invalid login credentials");
+    }
+    if (FCM) {
+      await this.redis.addFCM(user._id, FCM);
+      const tokens = await this.redis.getFCMs(user._id);
+      if (tokens?.length) {
+        await this.notification.sendNotifications({
+          tokens,
+          data: { title: "Login", body: `New login at${new Date()}` },
+        });
+      }
     }
 
     return await this.tokenService.createLoginCredentials(user, issuer);

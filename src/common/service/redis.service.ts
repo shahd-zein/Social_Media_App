@@ -19,22 +19,22 @@ export class RedisService {
       console.log(`REDIS IS READY...`);
     });
   }
-private connecting: Promise<void> | null = null;
+  private connecting: Promise<void> | null = null;
 
-public async connect() {
-  if (this.client.isOpen) return;
+  public async connect() {
+    if (this.client.isOpen) return;
 
-  if (this.connecting) {
+    if (this.connecting) {
+      return this.connecting;
+    }
+
+    this.connecting = this.client.connect().then(() => {
+      console.log("Redis is connected");
+      this.connecting = null;
+    });
+
     return this.connecting;
   }
-
-  this.connecting = this.client.connect().then(() => {
-    console.log("Redis is connected");
-    this.connecting = null;
-  });
-
-  return this.connecting;
-}
 
   otpKey = ({
     email,
@@ -73,24 +73,20 @@ public async connect() {
     value: any;
     ttl?: number | undefined;
   }): Promise<string | null> => {
-  try {
-    const data =
-      typeof value === "string"
-        ? value
-        : JSON.stringify(value);
+    try {
+      const data = typeof value === "string" ? value : JSON.stringify(value);
 
-    const result = ttl
-      ? await this.client.set(key, data, { EX: ttl })
-      : await this.client.set(key, data);
+      const result = ttl
+        ? await this.client.set(key, data, { EX: ttl })
+        : await this.client.set(key, data);
 
-    console.log("REDIS SET RESULT:", result, key);
+      console.log("REDIS SET RESULT:", result, key);
 
-    return result;
-  } catch (error) {
-    console.error(`Redis SET failed ${error}`);
-    return null;
-  }
-
+      return result;
+    } catch (error) {
+      console.error(`Redis SET failed ${error}`);
+      return null;
+    }
   };
 
   update = async ({
@@ -110,26 +106,26 @@ public async connect() {
       return 0;
     }
   };
-get = async (key: string): Promise<any> => {
-  try {
-    if (!this.client.isOpen) {
-      await this.connect(); 
-    }
-
-    const value = await this.client.get(key);
-
-    if (!value) return null;
-
+  get = async (key: string): Promise<any> => {
     try {
-      return JSON.parse(value);
-    } catch {
-      return value;
+      if (!this.client.isOpen) {
+        await this.connect();
+      }
+
+      const value = await this.client.get(key);
+
+      if (!value) return null;
+
+      try {
+        return JSON.parse(value);
+      } catch {
+        return value;
+      }
+    } catch (error) {
+      console.log(`Fail in redis get operation ${error}`);
+      return null;
     }
-  } catch (error) {
-    console.log(`Fail in redis get operation ${error}`);
-    return null;
-  }
-};
+  };
   ttl = async (key: string): Promise<number> => {
     try {
       return await this.client.ttl(key);
@@ -207,6 +203,28 @@ get = async (key: string): Promise<any> => {
       return 0;
     }
   };
+
+  FCM_key(userId: Types.ObjectId | string) {
+    return `user:FCM:${userId.toString()}`;
+  }
+  async addFCM(userId: Types.ObjectId | string, FCMToken: string) {
+    return await this.client.sAdd(this.FCM_key(userId), FCMToken);
+  }
+
+  async removeFCM(userId: Types.ObjectId | string, FCMToken: string) {
+    return await this.client.sRem(this.FCM_key(userId), FCMToken);
+  }
+  async getFCMs(userId: Types.ObjectId | string) {
+    return await this.client.sMembers(this.FCM_key(userId));
+  }
+
+  async hasFCMs(userId: Types.ObjectId | string) {
+    return await this.client.sCard(this.FCM_key(userId));
+  }
+
+  async removeFCMUser(userId: Types.ObjectId | string) {
+    return await this.client.del(this.FCM_key(userId));
+  }
 }
 
 export const redisService = new RedisService();

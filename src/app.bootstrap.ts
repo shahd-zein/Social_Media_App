@@ -1,5 +1,7 @@
 import express from "express";
-import { authRouter, userRouter } from "./modules";
+import { authRouter, userRouter, dashboardRouter, notificationRouter } from "./modules";
+import { postRouter } from "./modules/post";
+import { storyRouter } from "./modules/story";
 import { glopalErrorHandler } from "./middleware";
 import { PORT } from "./config/config";
 import connectDB from "./DB/connection.db";
@@ -8,30 +10,40 @@ import cors from "cors";
 import { UserRepository } from "./DB/repository";
 import { GenderEnum } from "./common/enums";
 import { Types } from "mongoose";
-import { log } from "console";
 import { pipeline } from "node:stream/promises";
 import { successResponse } from "./common/response";
+import { commentRouter } from "./modules/comment";
 
 const s3WriteStream = pipeline;
 const bootstrap = async (): Promise<void> => {
   const app: express.Express = express();
 
   app.use(express.json(), cors());
-  
-app.use((req, res, next) => {
-  console.log("CONTENT-TYPE:", req.headers["content-type"]);
-  console.log("BODY RAW:", req.body);
-  next();
-});
-  app.get("/", (req, res) => {
-    return res.status(200).json({ message: "landing page" });
-  });
+
+
+
+
+  app.get(
+    "/",
+    (
+      req: express.Request,
+      res: express.Response,
+      next: express.NextFunction,
+    ): express.Response => {
+      return res.status(200).json({ message: "landing page" });
+    },
+  );
 
   app.use("/auth", authRouter);
   app.use("/user", userRouter);
+  app.use("/post", postRouter);
+  app.use("/comment", commentRouter);
+  app.use("/dashboard", dashboardRouter);
+  app.use("/notification", notificationRouter);
+  app.use("/story", storyRouter);
 
-  app.get(
-    "/uploads/*path",
+
+  app.get("/uploads/*path",
     async (
       req: express.Request,
       res: express.Response,
@@ -44,7 +56,6 @@ app.use((req, res, next) => {
       const { path } = req.params as { path: string };
       const Key = path;
       const { Body, ContentType } = await s3Service.getAsset({ Key });
-      log({ Body, ContentType });
       res.setHeader("Content-Type", ContentType || "application/octet-stream");
       res.set("Cross-Origin-Resource-Policy", "cross-origin");
       if (download === "true") {
@@ -66,10 +77,17 @@ app.use((req, res, next) => {
       res: express.Response,
       next: express.NextFunction,
     ) => {
-      const {download, fileName} = req.query as {download: string, fileName:string}
+      const { download, fileName } = req.query as {
+        download: string;
+        fileName: string;
+      };
       const { path } = req.params as { path: string };
       const Key = path;
-      const url = await s3Service.createPreSignedFetchLink({ Key, download, fileName });
+      const url = await s3Service.createPreSignedFetchLink({
+        Key,
+        download,
+        fileName,
+      });
       return successResponse({ res, data: { url } });
     },
   );
@@ -117,20 +135,21 @@ app.use((req, res, next) => {
       options: { returnDocument: "after" },
     });
 
-    // GET PROFILE
-    const profile = await userRepository.findOne({
-      filter: {
-        _id: Types.ObjectId.createFromHexString("6a13ab4f5b11efe8581ba4d0"),
-        paranoid: false,
-      },
-      projection: undefined,
-      options: undefined,
-    });
+    // GET gmn7ko0l
+const profile = await userRepository.findOne({
+  filter: {
+    _id: Types.ObjectId.createFromHexString(
+      "6a13ab4f5b11efe8581ba4d0",
+    ),
+    paranoid: false,
+  },
+  projection: undefined,
+  options: undefined,
+});
 
-    console.log("UPDATE:", update);
-    console.log("USER:", user);
-    console.log("PROFILE:", profile);
-
+console.log("UPDATE SUCCESS:", !!update);
+console.log("USERS FOUND:", user.length);
+console.log("PROFILE FOUND:", !!profile);
     app.listen(PORT, () => {
       console.log(`server is running on port ${PORT}`);
     });

@@ -9,5 +9,4 @@ const connectDB = async () => {
     console.log(`Fail to connect on DB ... ${error}`);
   }
 };
-console.log("DB:", DB_URI);
 export default connectDB;

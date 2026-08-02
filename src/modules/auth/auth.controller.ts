@@ -60,7 +60,6 @@ router.patch(
 );
 
 router.post("/signup/gmail", async (req, res, next) => {
-  console.log("BODY:", req.body);
 
   const { status, credentials } = await authService.signupWithGmail(
     req.body.idToken,

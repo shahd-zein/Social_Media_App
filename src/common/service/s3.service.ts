@@ -2,6 +2,7 @@ import {
   DeleteObjectCommand,
   DeleteObjectsCommand,
   GetObjectCommand,
+  ListObjectsV2Command,
   ObjectCannedACL,
   PutObjectCommand,
   S3Client,
@@ -9,6 +10,7 @@ import {
   type DeleteObjectCommandOutput,
   type DeleteObjectsCommandOutput,
   type GetObjectCommandOutput,
+  type ListObjectsV2CommandOutput,
 } from "@aws-sdk/client-s3";
 import { Upload } from "@aws-sdk/lib-storage";
 import { createReadStream } from "fs";
@@ -282,6 +284,36 @@ export class S3Service {
 
     return await this.client.send(command);
   }
+
+    async listFolderDir({
+    Bucket = AWS_BUCKET_NAME,
+    prefix
+  }: {
+    Bucket?: string;
+    prefix: string;
+  }): Promise<ListObjectsV2CommandOutput> {
+    const command = new ListObjectsV2Command({
+      Bucket,
+      Prefix: `${APPLICATION_NAME}/${prefix}`
+    });
+
+    return await this.client.send(command);
+  }
+
+  
+    async deleteFolderByPrefix({
+    Bucket = AWS_BUCKET_NAME,
+    prefix
+  }: {
+    Bucket?: string;
+    prefix: string;
+  }): Promise<DeleteObjectsCommandOutput> {
+    const result = await this.listFolderDir({Bucket, prefix})
+    const Keys = result.Contents?.map(ele => {return {Key:ele.Key}}) as {Key: string} []
+    return await this.deleteAssets({Bucket, Keys})
+  }
+
+  
 }
 
 export const s3Service = new S3Service();

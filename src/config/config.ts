@@ -4,6 +4,12 @@ import { resolve } from "node:path";
 config({
   path: resolve(process.cwd(), `.env.${process.env.NODE_ENV || "development"}`),
 });
+console.log({
+  NODE_ENV: process.env.NODE_ENV,
+  AWS_ACCESS_KEY_ID: process.env.AWS_ACCESS_KEY_ID,
+  AWS_REGION: process.env.AWS_REGION,
+  AWS_BUCKET_NAME: process.env.AWS_BUCKET_NAME,
+});
 export const PORT = process.env.PORT;
 
 export const DB_URI = process.env.DB_URI as string;
@@ -40,13 +46,11 @@ export const TWITTER_LINK = process.env.TWITTER_LINK as string;
 export const ORIGINS = (process.env.ORIGINS?.split(",") || []) as string[];
 export const CLIENT_ID = (process.env.CLIENT_ID?.split(",") || []) as string[];
 
-
-
-export const AWS_REGION=process.env.AWS_REGION as string;
-export const AWS_BUCKET_NAME=process.env.AWS_BUCKET_NAME as string;
-export const AWS_ACCESS_KEY_ID=process.env.AWS_ACCESS_KEY_ID as string;
-export const AWS_SECRET_ACCESS_KEY=process.env.AWS_SECRET_ACCESS_KEY as string;
-export const AWS_EXPIRES_IN=parseInt(process.env.AWS_EXPIRES_IN as string || "120");
-
-console.log(process.env.PORT);
-console.log(process.env.DB_URI);
+export const AWS_REGION = process.env.AWS_REGION as string;
+export const AWS_BUCKET_NAME = process.env.AWS_BUCKET_NAME as string;
+export const AWS_ACCESS_KEY_ID = process.env.AWS_ACCESS_KEY_ID as string;
+export const AWS_SECRET_ACCESS_KEY = process.env
+  .AWS_SECRET_ACCESS_KEY as string;
+export const AWS_EXPIRES_IN = parseInt(
+  (process.env.AWS_EXPIRES_IN as string) || "120",
+);

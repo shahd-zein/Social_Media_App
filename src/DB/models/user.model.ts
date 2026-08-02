@@ -1,13 +1,13 @@
-import { model, Schema, type HydratedDocument } from "mongoose";
+import { model, Schema, Types, type HydratedDocument } from "mongoose";
 import { GenderEnum, ProviderEnum, RoleEnum } from "../../common/enums";
 import type { IUser } from "../../common/interfaces";
 
-import {
-  generateEncryption,
-  generateHash,
-} from "../../common/utils/security";
+import { generateEncryption, generateHash } from "../../common/utils/security";
+type IUserDocument = IUser & {
+  friends: Types.ObjectId[];
+};
 
-const userSchema = new Schema<IUser>(
+const userSchema = new Schema<IUserDocument>(
   {
     firstName: { type: String, required: true },
     lastName: { type: String, required: true },
@@ -33,20 +33,27 @@ const userSchema = new Schema<IUser>(
       type: [String],
     },
 
+    friends: [
+      {
+        type: Types.ObjectId,
+        ref: "user",
+      },
+    ],
+
     gender: {
-      type: Number,
+      type: String ,
       enum: GenderEnum,
       default: GenderEnum.MALE,
     },
 
     role: {
-      type: Number,
-      enum: RoleEnum,
+      type: String,
+      enum: Object.values(RoleEnum),
       default: RoleEnum.USER,
     },
 
     provider: {
-      type: Number,
+      type: String,
       enum: ProviderEnum,
       default: ProviderEnum.SYSTEM,
     },
@@ -91,17 +98,15 @@ const userSchema = new Schema<IUser>(
 
 userSchema
   .virtual("username")
-  .set(function (value: string) {
+  .set(function (this: HydratedDocument<IUserDocument>, value: string) {
     const [firstName, lastName] = value.split(" ") || [];
 
     this.firstName = firstName as string;
     this.lastName = lastName as string;
   })
-  .get(function () {
+  .get(function (this: HydratedDocument<IUserDocument>) {
     return `${this.firstName} ${this.lastName}`;
   });
-
-
 
 userSchema.pre(["find", "findOne"], function () {
   const query = this.getQuery();
@@ -122,11 +127,8 @@ userSchema.pre(["find", "findOne"], function () {
   }
 });
 
-
 userSchema.pre(["updateOne", "findOneAndUpdate"], function () {
   const update = this.getUpdate() as any;
-
-
 
   if (update.deletedAt) {
     this.setUpdate({
@@ -134,8 +136,6 @@ userSchema.pre(["updateOne", "findOneAndUpdate"], function () {
       restoredAt: null,
     });
   }
-
-
 
   if (update.restoredAt) {
     this.setUpdate({
@@ -167,8 +167,6 @@ userSchema.pre(["updateOne", "findOneAndUpdate"], function () {
   }
 });
 
-
-
 userSchema.pre(["deleteOne", "findOneAndDelete"], function () {
   const query = this.getQuery();
 
@@ -188,16 +186,10 @@ userSchema.pre(["deleteOne", "findOneAndDelete"], function () {
   }
 });
 
-
-
-userSchema.pre<HydratedDocument<IUser> & { wasNew: boolean }>(
+userSchema.pre<HydratedDocument<IUserDocument> & { wasNew: boolean }>(
   "save",
-  async function (
-    this: HydratedDocument<IUser> & { wasNew: boolean },
-  ) {
+  async function (this: HydratedDocument<IUserDocument> & { wasNew: boolean }) {
     this.wasNew = this.isNew;
-
-
 
     if (this.isModified("password")) {
       this.password = await generateHash({
@@ -205,12 +197,10 @@ userSchema.pre<HydratedDocument<IUser> & { wasNew: boolean }>(
       });
     }
 
- 
-
     if (this.phone && this.isModified("phone")) {
       this.phone = await generateEncryption(this.phone);
     }
   },
 );
 
-export const UserModel = model<IUser>("User", userSchema);
+export const UserModel = model<IUserDocument>("User", userSchema);

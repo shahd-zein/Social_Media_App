@@ -5,3 +5,4 @@ export * from "./comment.interface";
 export * from "./notification.interface";
 export * from "./react.interface";
 export * from "./story.interface";
+export * from './chat.interface'

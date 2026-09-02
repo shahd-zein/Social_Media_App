@@ -4,7 +4,7 @@ import {
   type Request,
   Router,
 } from "express";
-import { authentication, validation } from "../../middleware";
+import { authentication, GQLvalidation, validation } from "../../middleware";
 import {
   cloudFileUpload,
   fileFieldValidation,

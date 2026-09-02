@@ -1,12 +1,9 @@
-import { Types, type HydratedDocument } from "mongoose";
+import { Types, type HydratedDocument, type PopulateOptions } from "mongoose";
 import type { IPaginate, IPost, IUser } from "../../common/interfaces";
 import {
   CreatePostBodyDto,
-
   type ReactPostParamsDto,
-
   type ReactPostBodyDto,
-
   type UpdatePostBodyDto,
   type UpdatePostParamsDto,
 } from "./post.dto";
@@ -24,22 +21,40 @@ import {
   NotFoundException,
 } from "../../common/exceptions";
 import { randomUUID } from "node:crypto";
-// import { AvailabilityEnum } from "../../common/enums";
 import { getAvailability } from "../../common/utils/post";
 import type { PaginateDto } from "../../common/validation";
 import { toObjectId } from "../../common/utils/objectid";
+import { RealtimeGateway } from "../realtime";
 
 export class PostService {
+  private populate: PopulateOptions[] = [
+    {
+      path: "createdBy",
+    },
+    {
+      path: "updatedBy",
+    },
+    {
+      path: "comments",
+      populate: [
+        {
+          path: "reply",
+          populate: [{ path: "reply" }],
+        },
+      ],
+    },
+  ];
   private readonly userRepository: UserRepository;
   private readonly postRepository: PostRepository;
   private readonly redis: RedisService;
   private readonly notification: NotificationService;
   private readonly s3: S3Service;
+  private realTime: RealtimeGateway;
   constructor() {
+    this.realTime = new RealtimeGateway;
     this.userRepository = new UserRepository();
     this.postRepository = new PostRepository();
     this.s3 = s3Service;
-
     this.redis = redisService;
     this.notification = notificationService;
   }
@@ -54,20 +69,15 @@ export class PostService {
         ...(search?.length
           ? { content: { $regex: search, $options: "i" } }
           : {}),
-        // exceptedFpr:{$in:[user._id]},
       },
       projection: undefined,
       options: {
-        populate: [
-          {
-            path: "comments",
-            populate: [{ path: "reply", populate: [{ path: "reply" }] }],
-          },
-        ],
+        populate: this.populate,
       },
       page,
       size,
     });
+
     return posts;
   }
 
@@ -77,6 +87,7 @@ export class PostService {
   ): Promise<IPost> {
     const mentions: Types.ObjectId[] = [];
     const FCM_Tokens: string[] = [];
+
     if (tags?.length) {
       const mentionedAccounts = await this.userRepository.find({
         filter: {
@@ -85,20 +96,26 @@ export class PostService {
         projection: undefined,
         options: {},
       });
+
       if (mentionedAccounts.length != tags.length) {
         throw new NotFoundException(
           "Fail to find some or all mentioned accounts",
         );
       }
+
       for (const tag of tags) {
         mentions.push(toObjectId(tag));
+
         ((await this.redis.getFCMs(tag)) || []).map((token) =>
           FCM_Tokens.push(token),
         );
       }
     }
+
     const folderId = randomUUID();
+
     let attachments: string[] = [];
+
     if (files?.length) {
       attachments = await this.s3.uploadAssets({
         files: files as Express.Multer.File[],
@@ -116,6 +133,7 @@ export class PostService {
         tags: mentions,
       },
     });
+
     if (!post) {
       if (attachments.length) {
         await this.s3.deleteAssets({
@@ -124,8 +142,10 @@ export class PostService {
           }),
         });
       }
+
       throw new BadRequestException("Fail");
     }
+
     if (FCM_Tokens.length) {
       await this.notification.sendNotifications({
         tokens: FCM_Tokens,
@@ -138,6 +158,7 @@ export class PostService {
         },
       });
     }
+
     return post.toJSON();
   }
 
@@ -158,7 +179,6 @@ export class PostService {
         _id: postId,
         createdBy: user._id,
       },
-      projection: undefined,
       options: { lean: true },
     });
 
@@ -177,6 +197,7 @@ export class PostService {
 
     const mentions: Types.ObjectId[] = [];
     const FCM_Tokens: string[] = [];
+
     if (tags?.length) {
       const mentionedAccounts = await this.userRepository.find({
         filter: {
@@ -185,13 +206,16 @@ export class PostService {
         projection: undefined,
         options: { lean: true },
       });
+
       if (mentionedAccounts.length != tags.length) {
         throw new NotFoundException(
           "Fail to find some or all mentioned accounts",
         );
       }
+
       for (const tag of tags) {
         mentions.push(Types.ObjectId.createFromHexString(tag));
+
         ((await this.redis.getFCMs(tag)) || []).map((token) =>
           FCM_Tokens.push(token),
         );
@@ -199,6 +223,7 @@ export class PostService {
     }
 
     let attachments: string[] = [];
+
     if (files?.length) {
       attachments = await this.s3.uploadAssets({
         files: files as Express.Multer.File[],
@@ -221,7 +246,6 @@ export class PostService {
             attachments,
           ],
         },
-
         tags: {
           $setUnion: [
             {
@@ -264,63 +288,73 @@ export class PostService {
         },
       });
     }
+
     return updatePost.toJSON();
   }
 
-async reactPost(
-  { postId }: ReactPostParamsDto,
-  { react }: ReactPostBodyDto,
-  user: HydratedDocument<IUser>,
-): Promise<IPost> {
-  const post = await this.postRepository.findOne({
-    filter: {
-      _id: postId,
-      $or: getAvailability(user),
-    },
-    projection: undefined,
-    options: {},
-  });
+  async reactPost(
+    { postId }: ReactPostParamsDto,
+    { react }: ReactPostBodyDto,
+    user: HydratedDocument<IUser>,
+  ): Promise<IPost> {
+    const post = await this.postRepository.findOneAndUpdate({
+      filter: {
+        _id: postId,
+        $or: getAvailability(user),
+      },
+      update: {
+        ...(Number(react) > 0
+          ? { $addToSet: { likes: user._id } }
+          : { $pull: { likes: user._id } }),
+      },
+      populate: this.populate,
+    });
 
-  if (!post) {
-    throw new NotFoundException("Fail to find matching post");
+    if (!post) {
+      throw new NotFoundException("Fail to find matching post");
+    }
+
+    const reacts = [...(post.reacts ?? [])];
+
+    const index = reacts.findIndex(
+      (item) => item.userId.toString() === user._id.toString(),
+    );
+
+    const currentReact = reacts[index];
+
+    if (!currentReact) {
+      reacts.push({
+        userId: user._id,
+        react,
+      } as any);
+    } else {
+      if (currentReact.react === react) {
+        reacts.splice(index, 1);
+      } else {
+        currentReact.react = react;
+      }
+    }
+
+    const updatedPost = await this.postRepository.findOneAndUpdate({
+      filter: {
+        _id: postId,
+      },
+      update: {
+        reacts,
+      },
+    });
+
+    if (!updatedPost) {
+      throw new BadRequestException("Fail to react on post");
+    }
+      const owner = post.createdBy as HydratedDocument<IUser>;
+    const socketIds = await this.redis.getSocket(owner._id);
+    if (socketIds.length && Number(react) || 0 > 0) {
+      this.realTime.getIo().to(socketIds).emit("likePost", {postId, react, userId:user._id})
+    }
+    return updatedPost.toJSON();
   }
 
-  const reacts = [...(post.reacts ?? [])];
-
-const index = reacts.findIndex(
-  (item) => item.userId.toString() === user._id.toString(),
-);
-
-const currentReact = reacts[index];
-
-if (!currentReact) {
-  reacts.push({
-    userId: user._id,
-    react,
-  } as any);
-} else {
-  if (currentReact.react === react) {
-    reacts.splice(index, 1);
-  } else {
-    currentReact.react = react;
-  }
-}
-
-  const updatedPost = await this.postRepository.findOneAndUpdate({
-    filter: {
-      _id: postId,
-    },
-    update: {
-      reacts,
-    },
-  });
-
-  if (!updatedPost) {
-    throw new BadRequestException("Fail to react on post");
-  }
-
-  return updatedPost.toJSON();
-}
   async softDelete(
     postId: string,
     user: HydratedDocument<IUser>,
@@ -349,9 +383,7 @@ if (!currentReact) {
         _id: postId,
         createdBy: user._id,
         paranoid: false,
-      },
-      projection: undefined,
-      options: {},
+      }
     });
 
     if (!post) {
@@ -371,96 +403,76 @@ if (!currentReact) {
   }
 
   async restorePost(
-  postId: string,
-  user: HydratedDocument<IUser>,
-): Promise<IPost> {
-  const post = await this.postRepository.findOneAndUpdate({
-    filter: {
-      _id: postId,
-      createdBy: user._id,
-      paranoid: false,
-    },
-    update: {
-      restoredAt: new Date(),
-    },
-  });
+    postId: string,
+    user: HydratedDocument<IUser>,
+  ): Promise<IPost> {
+    const post = await this.postRepository.findOneAndUpdate({
+      filter: {
+        _id: postId,
+        createdBy: user._id,
+        paranoid: false,
+      },
+      update: {
+        restoredAt: new Date(),
+      },
+    });
 
-  if (!post) {
-    throw new NotFoundException("Post not found");
+    if (!post) {
+      throw new NotFoundException("Post not found");
+    }
+
+    return post.toJSON();
   }
 
-  return post.toJSON();
-}
+  async getPost(postId: string, user: HydratedDocument<IUser>): Promise<IPost> {
+    const post = await this.postRepository.findOne({
+      filter: {
+        _id: postId,
+        $or: getAvailability(user),
+      },
+      options: {
+        populate: [
+          {
+            path: "createdBy",
+          },
+          {
+            path: "updatedBy",
+          },
+          {
+            path: "tags",
+          },
+          {
+            path: "comments",
+            populate: [
+              {
+                path: "createdBy",
+              },
+              {
+                path: "tags",
+              },
+              {
+                path: "reply",
+                populate: [
+                  {
+                    path: "createdBy",
+                  },
+                  {
+                    path: "tags",
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    });
 
-async getPost(
-  postId: string,
-  user: HydratedDocument<IUser>,
-): Promise<IPost> {
-  const post = await this.postRepository.findOne({
-    filter: {
-      _id: postId,
-      $or: getAvailability(user),
-    },
-    projection: undefined,
-    options: {
-      populate: [
-        {
-          path: "createdBy",
-        },
-        {
-          path: "updatedBy",
-        },
-        {
-          path: "tags",
-        },
-        {
-          path: "comments",
-          populate: [
-            {
-              path: "createdBy",
-            },
-            {
-              path: "tags",
-            },
-            {
-              path: "reply",
-              populate: [
-                {
-                  path: "createdBy",
-                },
-                {
-                  path: "tags",
-                },
-              ],
-            },
-          ],
-        },
-      ],
-    },
-  });
+    if (!post) {
+      throw new NotFoundException("Post not found");
+    }
 
-  if (!post) {
-    throw new NotFoundException("Post not found");
+    return post.toJSON();
   }
-
-  return post.toJSON();
-}
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 }
 
 export const postService = new PostService();

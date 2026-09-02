@@ -189,5 +189,5 @@ commentSchema.pre("deleteMany", function () {
 }); 
 
 export const commentModel =
-  (model as any).comment || model<IComment>("comment", commentSchema);
+  (model as any).comment || model<IComment>("Comment", commentSchema);
 commentModel.syncIndexes();

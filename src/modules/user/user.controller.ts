@@ -4,6 +4,7 @@ import {
   type Response,
   type Request,
 } from "express";
+import { Types } from "mongoose";
 import { successResponse } from "../../common/response";
 import userService from "./user.service";
 import { authentication, authorization, validation } from "../../middleware";
@@ -17,7 +18,9 @@ import { StorageApproachEnum } from "../../common/enums";
 import type { RestoreUserParamsDto, UpdateProfileBodyDto } from "./user.dto";
 import * as validators from "./user.validation";
 import type { IUser } from "../../common/interfaces";
+import { chatRouter } from "../chat";
 const router = Router();
+router.use("/:userId/chat", chatRouter);
 
 router.get(
   "/",
@@ -145,9 +148,45 @@ router.post(
       req.decoded as { jti: string; iat: number; sub: string },
       `${req.protocol}://${req.host}`,
     );
-
     return successResponse({ res, status: 201, data: { ...credentials } });
   },
 );
+
+
+
+
+
+
+    router.patch(
+      "/friend/:friendId",
+      authentication(),
+      async (req: Request, res: Response) => {
+        const friendId = new Types.ObjectId(
+          (req.params as { friendId: string }).friendId,
+        );
+        const data = await userService.addFriend(req.user, friendId);
+
+        return successResponse({
+          res,
+          data,
+        });
+      },
+    );
+
+    router.delete(
+      "/friend/:friendId",
+      authentication(),
+      async (req: Request, res: Response) => {
+        const friendId = new Types.ObjectId(
+          (req.params as { friendId: string }).friendId,
+        );
+        const data = await userService.removeFriend(req.user, friendId);
+
+        return successResponse({
+          res,
+          data,
+        });
+      },
+    );
 
 export default router;

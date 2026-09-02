@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { createPost, type getPost, type reactPost, type restorePost, type updatePost } from "./post.validation";
+import { createPost, type getPost, type reactOnPostGQL, type reactPost, type restorePost, type updatePost } from "./post.validation";
 
 export type CreatePostBodyDto = z.infer<typeof createPost.body>;
 
@@ -13,3 +13,4 @@ export type RestorePostParamsDto = z.infer<typeof restorePost.params>;
 
 export type GetPostParamsDto = z.infer<typeof getPost.params>;
 
+export type ReactOnPostArgsLDto = z.infer<typeof reactOnPostGQL>;

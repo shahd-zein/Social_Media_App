@@ -91,6 +91,11 @@ export const reactPost = {
   }),
 };
 
+export const reactOnPostGQL = z.strictObject({
+    postId: generalValidationFields.id,
+    react: z.coerce.number()
+  })
+
 export const deletePost = {
   params: z.strictObject({
     postId: generalValidationFields.id,

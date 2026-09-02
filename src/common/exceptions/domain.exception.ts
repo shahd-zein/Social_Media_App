@@ -1,5 +1,18 @@
+import { GraphQLError } from "graphql"
 import { ApllicationException } from "./application.exception"
 
+export const MapGraphQLError = (error: ApllicationException) =>{
+
+    throw new GraphQLError(
+        error.message || 'internalServerError',
+        {
+            extensions:{
+                satatusCode: error.statusCode || 500,
+                cause: error.cause ?? null
+            }
+        }
+    )
+}
 export class BadRequestException extends ApllicationException {
     constructor(message: string="badRequest", cause?: unknown) {
         super(message, 400, cause)

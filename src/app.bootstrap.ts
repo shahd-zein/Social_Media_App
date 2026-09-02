@@ -1,18 +1,26 @@
 import express from "express";
-import { authRouter, userRouter, dashboardRouter, notificationRouter } from "./modules";
+import {
+  authRouter,
+  userRouter,
+  dashboardRouter,
+  notificationRouter,
+  schema,
+  chatRouter,
+  realTimeGateway,
+} from "./modules";
 import { postRouter } from "./modules/post";
 import { storyRouter } from "./modules/story";
-import { glopalErrorHandler } from "./middleware";
+import { authentication, glopalErrorHandler } from "./middleware";
 import { PORT } from "./config/config";
 import connectDB from "./DB/connection.db";
 import { redisService, s3Service } from "./common/service";
 import cors from "cors";
-import { UserRepository } from "./DB/repository";
-import { GenderEnum } from "./common/enums";
-import { Types } from "mongoose";
+
 import { pipeline } from "node:stream/promises";
 import { successResponse } from "./common/response";
 import { commentRouter } from "./modules/comment";
+import { createHandler } from "graphql-http/lib/use/express";
+import { Server as HttpServerType } from "node:http";
 
 const s3WriteStream = pipeline;
 const bootstrap = async (): Promise<void> => {
@@ -20,8 +28,31 @@ const bootstrap = async (): Promise<void> => {
 
   app.use(express.json(), cors());
 
-
-
+  app.all(
+    "/graphql",
+    authentication(),
+    createHandler({
+      schema,
+      context: (req) => ({
+        req: req.raw,
+        user: req.raw.user,
+        decoded: req.raw.decoded,
+      }),
+    }),
+  );
+  app.get(
+    "/sayHi",
+    (
+      req: express.Request,
+      res: express.Response,
+      next: express.NextFunction,
+    ) => {
+      return successResponse({
+        res,
+        data: { message: "Hi from GraphQL server" },
+      });
+    },
+  );
 
   app.get(
     "/",
@@ -37,13 +68,14 @@ const bootstrap = async (): Promise<void> => {
   app.use("/auth", authRouter);
   app.use("/user", userRouter);
   app.use("/post", postRouter);
+  app.use("/chat", chatRouter);
   app.use("/comment", commentRouter);
   app.use("/dashboard", dashboardRouter);
   app.use("/notification", notificationRouter);
   app.use("/story", storyRouter);
 
-
-  app.get("/uploads/*path",
+  app.get(
+    "/uploads/*path",
     async (
       req: express.Request,
       res: express.Response,
@@ -105,57 +137,20 @@ const bootstrap = async (): Promise<void> => {
 
   app.use(glopalErrorHandler);
 
+
+try {
   await connectDB();
   await redisService.connect();
+
   console.log("All services ready");
 
-  try {
-    const userRepository = new UserRepository();
+  const httpServer: HttpServerType = app.listen(PORT, () => {
+    console.log(`server is running on port ${PORT}`);
+  });
 
-    // Soft Delete Query
-    const user = await userRepository.find({
-      filter: {
-        paranoid: false,
-        deletedAt: { $exists: true },
-      },
-      projection: undefined,
-      options: undefined,
-    });
-
-    //  Restore / Update User
-    const update = await userRepository.findOneAndUpdate({
-      filter: {
-        _id: Types.ObjectId.createFromHexString("6a1a0b107c07746dd65d8342"),
-        paranoid: false,
-      },
-      update: {
-        gender: GenderEnum.FEMALE,
-        restoredAt: new Date(),
-      },
-      options: { returnDocument: "after" },
-    });
-
-    // GET gmn7ko0l
-const profile = await userRepository.findOne({
-  filter: {
-    _id: Types.ObjectId.createFromHexString(
-      "6a13ab4f5b11efe8581ba4d0",
-    ),
-    paranoid: false,
-  },
-  projection: undefined,
-  options: undefined,
-});
-
-console.log("UPDATE SUCCESS:", !!update);
-console.log("USERS FOUND:", user.length);
-console.log("PROFILE FOUND:", !!profile);
-    app.listen(PORT, () => {
-      console.log(`server is running on port ${PORT}`);
-    });
-  } catch (error) {
-    console.error("Bootstrap error:", error);
-  }
-};
-
+  realTimeGateway.initializeIo(httpServer);
+} catch (error) {
+  console.error("Bootstrap error:", error);
+}
+}
 export default bootstrap;

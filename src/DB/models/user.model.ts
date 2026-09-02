@@ -36,14 +36,14 @@ const userSchema = new Schema<IUserDocument>(
     friends: [
       {
         type: Types.ObjectId,
-        ref: "user",
+        ref: "User",
       },
     ],
 
     gender: {
-      type: String ,
+      type: String,
       enum: GenderEnum,
-      default: GenderEnum.MALE,
+      default: GenderEnum.FEMALE,
     },
 
     role: {
@@ -72,10 +72,6 @@ const userSchema = new Schema<IUserDocument>(
     restoredAt: {
       type: Date,
       default: null,
-    },
-
-    extra: {
-      name: { type: String },
     },
   },
   {

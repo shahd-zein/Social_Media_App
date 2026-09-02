@@ -66,3 +66,8 @@ export const profile = {
     userId: generalValidationFields.id.optional(),
   }),
 };
+
+export const profileGQL = z.strictObject({
+  search: z.string().min(2).optional()
+})
+

@@ -97,16 +97,15 @@ export class TokenService {
     tokenType = tokenTypeEnum.ACCESS,
   }: {
     token: string;
-    tokenType: tokenTypeEnum;
+    tokenType?: tokenTypeEnum;
   }): Promise<{ user: HydratedDocument<IUser>; decoded: JwtPayload }> => {
     const decoded = jwt.decode(token) as JwtPayload;
-    console.log({ decoded });
+    
 
     if (!decoded?.aud?.length) {
       throw new BadRequestException("Missing token audience");
     }
     const [tokenApproach, signatureLevel] = decoded.aud || [];
-    console.log({ tokenApproach });
     if (tokenApproach == undefined || signatureLevel == undefined) {
       throw new BadRequestException("Missing token audience");
     }
@@ -136,8 +135,6 @@ export class TokenService {
       filter: {
         _id: verifiedData.sub as string,
       },
-      projection: undefined,
-      options: undefined,
     });
     if (!user) {
       throw new NotFoundException("Not Registered Account");

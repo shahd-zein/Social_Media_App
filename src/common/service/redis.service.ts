@@ -225,6 +225,55 @@ export class RedisService {
   async removeFCMUser(userId: Types.ObjectId | string) {
     return await this.client.del(this.FCM_key(userId));
   }
+
+  socketKey(userId:Types.ObjectId | string){
+    return  `user: sockets:${userId.toString()}`
+  }
+
+  async addSocket(userId: Types.ObjectId | string, socketId: string) {
+    return await this.client.sAdd(this.socketKey(userId), socketId);
+  }
+
+  async removeSocket(userId: Types.ObjectId | string, socketId: string) {
+    return await this.client.sRem(this.socketKey(userId), socketId);
+  }
+
+    async getSocket(userId: Types.ObjectId | string) {
+    return await this.client.sMembers(this.socketKey(userId));
+  }
+
+    async hasSocket(userId: Types.ObjectId | string) {
+    return await this.client.SCARD(this.socketKey(userId));
+  }
+
+    async removeUser(userId: Types.ObjectId | string) {
+    return await this.client.del(this.socketKey(userId));
+  }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 }
 
 export const redisService = new RedisService();

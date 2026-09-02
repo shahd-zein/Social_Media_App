@@ -1,5 +1,5 @@
-import type { HydratedDocument } from "mongoose";
-import type { IUser } from "../../common/interfaces";
+import type { HydratedDocument, Types } from "mongoose";
+import type { IChat, IUser } from "../../common/interfaces";
 import { LogoutEnum } from "../../common/enums/token.enum";
 import {
   redisService,
@@ -17,20 +17,22 @@ import {
   NotFoundException,
 } from "../../common/exceptions";
 import { UserModel } from "../../DB/models/user.model";
-import { StorageApproachEnum, UploadApproachEnum } from "../../common/enums";
-import { UserRepository } from "../../DB/repository";
+import { ChatEnum, StorageApproachEnum, UploadApproachEnum } from "../../common/enums";
+import { ChatRepository, UserRepository } from "../../DB/repository";
 import type { UpdateProfileBodyDto } from "./user.dto";
 
-class UserService {
+export class UserService {
   private readonly redis: RedisService;
   private readonly tokenService: TokenService;
   private readonly s3: S3Service;
   private readonly userRepository: UserRepository;
+  private readonly chatRepository: ChatRepository;
   constructor() {
     this.redis = redisService;
     this.tokenService = new TokenService();
     this.s3 = s3Service;
     this.userRepository = new UserRepository();
+    this.chatRepository = new ChatRepository();
   }
 
   async profileImage(
@@ -82,8 +84,16 @@ class UserService {
     return user.toJSON();
   }
 
-  async profile(user: HydratedDocument<IUser>): Promise<any> {
-    return user.toJSON();
+  async profile(
+    user: HydratedDocument<IUser>,
+  ): Promise<{ user: IUser; groups: HydratedDocument<IChat>[] }> {
+    await user.populate([{ path: "friends" }]);
+    const groups = await this.chatRepository.find({
+      filter: { type:ChatEnum.ovm, participants: { $in: [user._id] } },
+      projection: undefined,
+      options: undefined,
+    });
+    return { user: user.toJSON(), groups };
   }
 
   async updateProfile(
@@ -250,6 +260,65 @@ class UserService {
       prefix: `Users/${user._id.toString()}`,
     });
     return account;
+  }
+
+async addFriend(
+  user: HydratedDocument<IUser>,
+  friendId: Types.ObjectId,
+) {
+  if (user._id.equals(friendId)) {
+    throw new BadRequestException("You cannot add yourself");
+  }
+
+  const friend = await this.userRepository.findOne({
+    filter: { _id: friendId },
+  });
+
+  if (!friend) {
+    throw new NotFoundException("Friend not found");
+  }
+
+  await this.userRepository.updateOne({
+    filter: { _id: user._id },
+    update: {
+      $addToSet: {
+        friends: friendId,
+      },
+    },
+  });
+
+  await this.userRepository.updateOne({
+    filter: { _id: friendId },
+    update: {
+      $addToSet: {
+        friends: user._id,
+      },
+    },
+  });
+
+  return { message: "Friend added successfully" };
+}
+
+  async removeFriend(user: HydratedDocument<IUser>, friendId: Types.ObjectId) {
+    await this.userRepository.updateOne({
+      filter: { _id: user._id },
+      update: {
+        $pull: {
+          friends: friendId,
+        },
+      },
+    });
+
+    await this.userRepository.updateOne({
+      filter: { _id: friendId },
+      update: {
+        $pull: {
+          friends: user._id,
+        },
+      },
+    });
+
+    return { message: "Friend removed successfully" };
   }
 }
 

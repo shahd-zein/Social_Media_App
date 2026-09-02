@@ -26,7 +26,5 @@ export interface IUser {
 
   restoredAt?: Date;
 
-  extra: {
-    name: string;
-  };
+
 }

@@ -56,40 +56,47 @@ export abstract class DatabaseRepository<TRawDoc> {
 
   //FINDERS
 
-  async findOne({
-    filter,
-    projection,
-    options,
-  }: {
-    filter: QueryFilter<TRawDoc>;
-    projection: ProjectionType<TRawDoc> | null | undefined;
-    options: (QueryOptions<TRawDoc> & { lean?: false }) | null | undefined;
-  }): Promise<HydratedDocument<TRawDoc> | null>;
+async findOne({
+  filter,
+  projection,
+  options,
+}: {
+  filter: QueryFilter<TRawDoc>;
+  projection?: ProjectionType<TRawDoc> | null;
+  options?: (QueryOptions<TRawDoc> & { lean?: false }) | null;
+}): Promise<HydratedDocument<TRawDoc> | null>;
 
-  async findOne({
-    filter,
-    projection,
-    options,
-  }: {
-    filter: QueryFilter<TRawDoc>;
-    projection: ProjectionType<TRawDoc> | null | undefined;
-    options: (QueryOptions<TRawDoc> & { lean?: true }) | null | undefined;
-  }): Promise<null | FlattenMaps<TRawDoc>>;
+async findOne({
+  filter,
+  projection,
+  options,
+}: {
+  filter: QueryFilter<TRawDoc>;
+  projection?: ProjectionType<TRawDoc> | null;
+  options?: (QueryOptions<TRawDoc> & { lean?: true }) | null;
+}): Promise<null | FlattenMaps<TRawDoc>>;
 
-  async findOne({
-    filter,
-    projection,
-    options,
-  }: {
-    filter: QueryFilter<TRawDoc>;
-    projection: ProjectionType<TRawDoc> | null | undefined;
-    options: QueryOptions<TRawDoc> | null | undefined;
-  }): Promise<any> {
-    const doc = this.model.findOne(filter, projection);
-    if (options?.populate) doc.populate(options.populate as PopulateOptions[]);
-    if (options?.lean) doc.lean(options.lean);
-    return await doc.exec();
+async findOne({
+  filter,
+  projection,
+  options,
+}: {
+  filter: QueryFilter<TRawDoc>;
+  projection?: ProjectionType<TRawDoc> | null;
+  options?: QueryOptions<TRawDoc> | null;
+}): Promise<any> {
+  const doc = this.model.findOne(filter, projection);
+
+  if (options?.populate) {
+    doc.populate(options.populate as PopulateOptions[]);
   }
+
+  if (options?.lean) {
+    doc.lean(options.lean);
+  }
+
+  return await doc.exec();
+}
 
   async find({
     filter,
@@ -193,22 +200,24 @@ export abstract class DatabaseRepository<TRawDoc> {
     filter,
     update,
     options = { new: true },
+    populate= []
   }: {
     filter: QueryFilter<TRawDoc>;
     update: UpdateQuery<TRawDoc>;
     options?: QueryOptions<TRawDoc> | ReturnsNewDoc;
+    populate?: PopulateOptions[]
   }): Promise<HydratedDocument<TRawDoc> | null> {
     if (Array.isArray(update)) {
       update.push({ $set: { __v: { $add: ["$__v", 1] } } });
-      return await this.model.findOneAndUpdate(filter, update, {
-        ...options,
-        updatePipeline: true,
-      });
+    return this.model.findOneAndUpdate(filter, update, {
+      ...options,
+      $inc: { __v: 1 },
+    }).populate(populate);
     }
     return this.model.findOneAndUpdate(filter, update, {
       ...options,
       $inc: { __v: 1 },
-    });
+    }).populate(populate);
   }
 
   // UPDATE
